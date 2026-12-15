@@ -1,0 +1,36 @@
+========================================
+  3-QADAM: PERSONAL ACCESS TOKEN
+========================================
+
+GitHub endi parol qabul qilmaydi, Token kerak!
+
+1. Brauzerda oching:
+   https://github.com/settings/tokens
+
+2. "Generate new token" tugmasini bosing
+
+3. "Generate new token (classic)" ni tanlang
+
+4. Token sozlamalari:
+   
+   Note: Qarz Daftar APK
+   
+   Expiration: 90 days (yoki No expiration)
+   
+   Select scopes:
+   ✅ repo (barcha repo boxlarini belgilang!)
+
+5. Pastga scroll qiling va "Generate token" ni bosing
+
+6. ⚠️⚠️⚠️ MUHIM! Token ko'rinadi (faqat bir marta):
+   
+   ghp_xxxxxxxxxxxxxxxxxxxx
+   
+   Token ni NUSXALAB OLING va qandaydir joyga saqlang!
+   (Blocknot ga yozib qo'ying)
+
+✅ Token tayyor!
+
+⚠️ Bu token parol o'rnida ishlatiladi!
+
+✅ TAYYOR! 4-qadam ga o'ting.

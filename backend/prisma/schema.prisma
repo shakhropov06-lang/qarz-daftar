@@ -1,0 +1,339 @@
+// Zamonaviy Qarz Daftar - Database Schema
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Enum lar
+enum UserRole {
+  OWNER  // Egasi - admin
+  SELLER // Sotuvchi - xodim
+}
+
+enum DebtStatus {
+  PENDING    // Kutilmoqda (tasdiqlanmagan)
+  CONFIRMED  // Tasdiqlangan
+  PARTIAL    // Qisman to'langan
+  PAID       // To'liq to'langan
+  REJECTED   // Rad etilgan
+  CANCELLED  // Bekor qilingan
+}
+
+enum PaymentType {
+  CASH     // Naqd
+  CARD     // Karta
+  TRANSFER // O'tkazma
+}
+
+enum PaymentStatus {
+  PENDING    // Kutilmoqda
+  CONFIRMED  // Tasdiqlangan
+  CANCELLED  // Bekor qilingan
+}
+
+enum InputMethod {
+  VOICE  // Ovoz
+  QUICK  // Tezkor tugma
+  MANUAL // Qo'lda
+}
+
+enum Currency {
+  UZS // So'm
+  USD // Dollar
+}
+
+enum CustomerStatus {
+  ACTIVE   // Faol
+  ARCHIVED // Arxivlangan
+}
+
+enum SmsStatus {
+  PENDING    // Kutilmoqda
+  SENT       // Yuborildi
+  DELIVERED  // Yetkazildi
+  FAILED     // Xato
+}
+
+enum SmsType {
+  DEBT_CONFIRMATION // Qarz tasdiqlash
+  PAYMENT_RECEIVED  // To'lov qabul qilindi
+  REMINDER          // Eslatma
+  OVERDUE           // Muddat o'tgan
+  CUSTOM            // Maxsus
+}
+
+// Asosiy jadvallar
+
+// 1. Do'kon
+model Shop {
+  id        String   @id @default(uuid())
+  name      String
+  phone     String
+  address   String?
+  currency  Currency @default(UZS)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // SMS sozlamalari
+  smsProvider      String? // eskiz, playmobile
+  smsEmail         String?
+  smsPassword      String?
+  smsFrom          String? // Yuboruvchi raqami
+  smsBalance       Float   @default(0)
+  smsAutoReminder  Boolean @default(false)
+  smsReminderDays  Int     @default(1) // Muddat o'tgandan keyin necha kun
+  smsBeforeDueDays Int     @default(1) // Muddatdan oldin necha kun
+
+  // Avtomatik tasdiqlash
+  autoConfirmEnabled Boolean  @default(false)
+  autoConfirmTime    String? // "22:00" format
+
+  // Maxfiylik sozlamalari
+  requirePin       Boolean @default(true)
+  requireBiometric Boolean @default(false)
+
+  // Bog'lanishlar
+  users     User[]
+  customers Customer[]
+  debts     Debt[]
+  payments  Payment[]
+  smsLogs   SmsLog[]
+  auditLogs AuditLog[]
+
+  @@map("shops")
+}
+
+// 2. Foydalanuvchi (Egasi yoki Sotuvchi)
+model User {
+  id           String   @id @default(uuid())
+  shopId       String
+  name         String
+  phone        String   @unique
+  password     String // bcrypt hash
+  role         UserRole
+  pin          String? // 4-6 raqamli PIN (bcrypt hash)
+  isActive     Boolean  @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Bog'lanishlar
+  shop      Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  debts     Debt[]     @relation("DebtCreatedBy")
+  confirmed Debt[]     @relation("DebtConfirmedBy")
+  payments  Payment[]
+  auditLogs AuditLog[]
+
+  @@index([shopId])
+  @@index([phone])
+  @@map("users")
+}
+
+// 3. Mijoz (Qarzdor)
+model Customer {
+  id        String         @id @default(uuid())
+  shopId    String
+  name      String
+  nickname  String? // Laqab
+  phone     String
+  address   String?
+  notes     String? // Izohlar
+  limit     Float?  @default(0) // Qarz limiti
+  photo     String? // Rasm URL
+  status    CustomerStatus @default(ACTIVE)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  // Hisoblar
+  totalDebt          Float   @default(0) // Jami qarz
+  totalPaid          Float   @default(0) // Jami to'langan
+  balance            Float   @default(0) // Qolgan qarz (totalDebt - totalPaid)
+  lastDebtDate       DateTime?
+  lastPaymentDate    DateTime?
+  
+  // Mijoz ishonch bali (0-100)
+  trustScore         Int     @default(50)
+  
+  // SMS sozlamalari
+  smsDisabled        Boolean @default(false)
+
+  // Bog'lanishlar
+  shop     Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  debts    Debt[]
+  payments Payment[]
+  smsLogs  SmsLog[]
+
+  @@unique([shopId, phone])
+  @@index([shopId])
+  @@index([phone])
+  @@index([name])
+  @@map("customers")
+}
+
+// 4. Qarz
+model Debt {
+  id              String       @id @default(uuid())
+  shopId          String
+  customerId      String
+  amount          Float // Dastlabki summa
+  remainingAmount Float // Qolgan summa
+  currency        Currency     @default(UZS)
+  description     String? // Izoh/Tovar
+  dueDate         DateTime? // To'lov muddati
+  status          DebtStatus   @default(PENDING)
+  inputMethod     InputMethod  @default(MANUAL)
+  
+  // Ovozdan aniqlangan ma'lumotlar
+  voiceText       String? // Ovozdan matn
+  voiceConfidence Float? // Aniqlik foizi (0-100)
+  
+  // Kim kiritgan va tasdiqlagan
+  createdById     String
+  confirmedById   String?
+  confirmedAt     DateTime?
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Bog'lanishlar
+  shop           Shop                @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer       Customer            @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  createdBy      User                @relation("DebtCreatedBy", fields: [createdById], references: [id])
+  confirmedBy    User?               @relation("DebtConfirmedBy", fields: [confirmedById], references: [id])
+  distributions  PaymentDistribution[]
+
+  @@index([shopId])
+  @@index([customerId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("debts")
+}
+
+// 5. To'lov
+model Payment {
+  id          String        @id @default(uuid())
+  shopId      String
+  customerId  String
+  amount      Float
+  type        PaymentType   @default(CASH)
+  status      PaymentStatus @default(PENDING)
+  description String?
+  confirmedAt DateTime?
+  createdById String
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  // Bog'lanishlar
+  shop          Shop                  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer      Customer              @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  createdBy     User                  @relation(fields: [createdById], references: [id])
+  distributions PaymentDistribution[]
+
+  @@index([shopId])
+  @@index([customerId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("payments")
+}
+
+// 6. To'lov taqsimoti (Qaysi to'lov qaysi qarzga ketdi)
+model PaymentDistribution {
+  id        String   @id @default(uuid())
+  paymentId String
+  debtId    String
+  amount    Float
+  createdAt DateTime @default(now())
+
+  // Bog'lanishlar
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  debt    Debt    @relation(fields: [debtId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId])
+  @@index([debtId])
+  @@map("payment_distributions")
+}
+
+// 7. SMS jurnali
+model SmsLog {
+  id         String    @id @default(uuid())
+  shopId     String
+  customerId String
+  phone      String
+  message    String
+  type       SmsType
+  status     SmsStatus @default(PENDING)
+  cost       Float     @default(0)
+  sentAt     DateTime?
+  deliveredAt DateTime?
+  errorMessage String?
+  createdAt  DateTime  @default(now())
+
+  // Bog'lanishlar
+  shop     Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([shopId])
+  @@index([customerId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("sms_logs")
+}
+
+// 8. Audit log (O'zgarishlar tarixi)
+model AuditLog {
+  id         String   @id @default(uuid())
+  shopId     String
+  userId     String
+  action     String // create, update, delete, confirm
+  entity     String // debt, payment, customer
+  entityId   String
+  oldValue   String? @db.Text // JSON
+  newValue   String? @db.Text // JSON
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  // Bog'lanishlar
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([shopId])
+  @@index([userId])
+  @@index([entity, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// 9. SMS shablonlari
+model SmsTemplate {
+  id        String   @id @default(uuid())
+  shopId    String?
+  name      String
+  type      SmsType
+  content   String   @db.Text
+  variables String[] // Available variables
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([shopId])
+  @@index([type])
+  @@map("sms_templates")
+}
+
+// 10. Tizim sozlamalari
+model Setting {
+  id        String   @id @default(uuid())
+  shopId    String?
+  key       String
+  value     String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([shopId, key])
+  @@map("settings")
+}

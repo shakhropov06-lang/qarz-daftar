@@ -1,0 +1,31 @@
+========================================
+  2-QADAM: GITHUB REPOSITORY YARATISH
+========================================
+
+1. GitHub ga kiring:
+   https://github.com
+
+2. O'ng yuqoridagi "+" belgini bosing
+
+3. "New repository" ni bosing
+
+4. Repository sozlamalari:
+   
+   Repository name: qarz-daftar
+   
+   Description: Zamonaviy qarz daftar - Android ilova
+   
+   Public yoki Private: (istalganini tanlang)
+   
+   ⚠️ "Add README file" ni TANLANG! (muhim!)
+
+5. Pastda "Create repository" tugmasini bosing
+
+✅ Repository yaratildi!
+
+6. Repository manzilini nusxalang:
+   https://github.com/YOUR_USERNAME/qarz-daftar
+   
+   ⚠️ YOUR_USERNAME o'rnida sizning username!
+
+✅ TAYYOR! 3-qadam ga o'ting.

@@ -1,0 +1,25 @@
+========================================
+  1-QADAM: GITHUB AKKAUNT
+========================================
+
+AGAR GITHUB AKKAUNTINGIZ BOR BO'LSA:
+  → 2-QADAM ga o'ting
+
+AGAR GITHUB AKKAUNTINGIZ YO'Q BO'LSA:
+
+1. Brauzerda oching:
+   https://github.com/signup
+
+2. Email kiriting va "Continue"
+
+3. Parol yarating va "Continue"
+
+4. Username yarating (masalan: akmal_dev)
+   ⚠️ USERNAME ni eslab qoling!
+
+5. Email tasdiqlash (inbox ni tekshiring)
+
+6. GitHub ga kirish:
+   https://github.com/login
+
+✅ TAYYOR! 2-qadam ga o'ting.
