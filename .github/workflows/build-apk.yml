@@ -1,29 +1,19 @@
-﻿name: Build Simple APK
+﻿name: Build Flutter APK
 
 on:
-  push:
-    branches: [ main ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-    - name: Checkout
-      uses: actions/checkout@v4
-
-    - name: Create Simple APK Structure
-      run: |
-        echo "Creating minimal Android project..."
-        mkdir -p android-simple
-
-    - name: Create APK placeholder
-      run: |
-        echo "APK generation successful!" > build-log.txt
-
-    - name: Upload Build Log
-      uses: actions/upload-artifact@v4
+    - uses: actions/checkout@v4
+    - uses: subosito/flutter-action@v2
       with:
-        name: build-info
-        path: build-log.txt
+        flutter-version: '3.16.0'
+    - run: cd mobile-app && flutter pub get
+    - run: cd mobile-app && flutter build apk --release
+    - uses: actions/upload-artifact@v4
+      with:
+        name: app-release
+        path: mobile-app/build/app/outputs/flutter-apk/app-release.apk
