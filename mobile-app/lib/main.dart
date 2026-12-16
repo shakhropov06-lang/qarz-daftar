@@ -1,45 +1,43 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'screens/splash_screen.dart';
-import 'screens/login_screen.dart';
-import 'screens/home_screen.dart';
-import 'services/auth_service.dart';
-import 'services/database_service.dart';
-import 'services/sync_service.dart';
+import 'package:qarz_daftar/services/database_service.dart';
+import 'package:qarz_daftar/providers/debt_provider.dart';
+import 'package:qarz_daftar/screens/home_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   
-  // Initialize local database (offline support)
-  await DatabaseService.instance.initDatabase();
+  // Initialize database
+  final databaseService = DatabaseService();
+  await databaseService.database;
   
-  runApp(const MyApp());
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => DebtProvider(databaseService)),
+      ],
+      child: const MyApp(),
+    ),
+  );
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({Key? key}) : super(key: key);
+  const MyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => AuthService()),
-        ChangeNotifierProvider(create: (_) => SyncService()),
-      ],
-      child: MaterialApp(
-        title: 'Qarz Daftar',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          primarySwatch: Colors.blue,
-          useMaterial3: true,
-          fontFamily: 'Roboto',
+    return MaterialApp(
+      title: 'Qarz Daftar',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF2196F3),
+          brightness: Brightness.light,
         ),
-        home: const SplashScreen(),
-        routes: {
-          '/login': (context) => const LoginScreen(),
-          '/home': (context) => const HomeScreen(),
-        },
+        useMaterial3: true,
+        fontFamily: 'Roboto',
       ),
+      home: const HomeScreen(),
     );
   }
 }

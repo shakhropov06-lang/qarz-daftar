@@ -1,192 +1,195 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../services/sync_service.dart';
-import '../services/voice_service.dart';
-import '../services/database_service.dart';
+import 'package:qarz_daftar/providers/debt_provider.dart';
+import 'package:qarz_daftar/screens/customers_screen.dart';
+import 'package:qarz_daftar/screens/debts_screen.dart';
+import 'package:qarz_daftar/screens/reports_screen.dart';
+import 'package:intl/intl.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({Key? key}) : super(key: key);
+  const HomeScreen({super.key});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final VoiceService _voiceService = VoiceService();
-  List<Map<String, dynamic>> _customers = [];
-  bool _isListening = false;
+  int _selectedIndex = 0;
 
-  @override
-  void initState() {
-    super.initState();
-    _loadCustomers();
-    _voiceService.initialize();
-  }
-
-  Future<void> _loadCustomers() async {
-    final db = DatabaseService.instance;
-    final customers = await db.getAllCustomers();
-    setState(() => _customers = customers);
-  }
-
-  Future<void> _startVoiceInput() async {
-    setState(() => _isListening = true);
-
-    final result = await _voiceService.listenAndParse();
-
-    setState(() => _isListening = false);
-
-    if (result != null) {
-      _showDebtConfirmDialog(result);
-    }
-  }
-
-  void _showDebtConfirmDialog(Map<String, dynamic> data) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Qarzni tasdiqlang'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Mijoz: ${data['customer']?['name'] ?? 'Tanlanmagan'}'),
-            Text('Summa: ${data['amount'] ?? 0} so\'m'),
-            if (data['description'] != null)
-              Text('Izoh: ${data['description']}'),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('Bekor qilish'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              // Qarzni saqlash
-              final db = DatabaseService.instance;
-              await db.insertDebt({
-                'id': DateTime.now().toString(),
-                'customer_id': data['customer']?['id'],
-                'amount': data['amount'],
-                'description': data['description'],
-                'voice_text': data['originalText'],
-                'status': 'PENDING',
-                'created_at': DateTime.now().toIso8601String(),
-                'synced': 0,
-              });
-
-              // Sinxronizatsiya
-              final syncService = Provider.of<SyncService>(context, listen: false);
-              await syncService.syncAll();
-
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Qarz saqlandi')),
-              );
-            },
-            child: Text('Saqlash'),
-          ),
-        ],
-      ),
-    );
-  }
+  final List<Widget> _screens = [
+    const DashboardScreen(),
+    const CustomersScreen(),
+    const DebtsScreen(),
+    const ReportsScreen(),
+  ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Qarz Daftar'),
-        actions: [
-          Consumer<SyncService>(
-            builder: (context, sync, _) {
-              return Stack(
-                children: [
-                  IconButton(
-                    icon: Icon(sync.isSyncing ? Icons.sync : Icons.cloud_done),
-                    onPressed: sync.syncAll,
-                  ),
-                  if (sync.unsyncedCount > 0)
-                    Positioned(
-                      right: 8,
-                      top: 8,
-                      child: Container(
-                        padding: EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: Colors.red,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Text(
-                          '${sync.unsyncedCount}',
-                          style: TextStyle(color: Colors.white, fontSize: 10),
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
+      body: _screens[_selectedIndex],
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (index) {
+          setState(() {
+            _selectedIndex = index;
+          });
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard),
+            label: 'Bosh sahifa',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.people_outline),
+            selectedIcon: Icon(Icons.people),
+            label: 'Mijozlar',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.account_balance_wallet_outlined),
+            selectedIcon: Icon(Icons.account_balance_wallet),
+            label: 'Qarzlar',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.bar_chart_outlined),
+            selectedIcon: Icon(Icons.bar_chart),
+            label: 'Hisobotlar',
           ),
         ],
       ),
-      body: Column(
-        children: [
-          // Statistika
-          Container(
-            padding: EdgeInsets.all(16),
-            color: Colors.blue.shade50,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _StatCard('Mijozlar', _customers.length.toString()),
-                _StatCard('Jami qarz', '0 so\'m'),
-                _StatCard('Bugun', '0'),
-              ],
-            ),
-          ),
-
-          // Tezkor mijozlar
-          Expanded(
-            child: ListView.builder(
-              itemCount: _customers.length,
-              itemBuilder: (context, index) {
-                final customer = _customers[index];
-                return ListTile(
-                  leading: CircleAvatar(
-                    child: Text(customer['name'][0]),
-                  ),
-                  title: Text(customer['name']),
-                  subtitle: Text(customer['phone']),
-                  trailing: Text('${customer['balance'] ?? 0} so\'m'),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.large(
-        onPressed: _isListening ? null : _startVoiceInput,
-        child: _isListening
-            ? CircularProgressIndicator(color: Colors.white)
-            : Icon(Icons.mic, size: 40),
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
     );
   }
 }
 
-class _StatCard extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _StatCard(this.label, this.value);
+class DashboardScreen extends StatelessWidget {
+  const DashboardScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(value, style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-        Text(label, style: TextStyle(color: Colors.grey)),
-      ],
+    final provider = context.watch<DebtProvider>();
+    final totalDebt = provider.getTotalDebt();
+    final formatter = NumberFormat('#,###');
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Qarz Daftar'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () {},
+          ),
+        ],
+      ),
+      body: provider.isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : RefreshIndicator(
+              onRefresh: provider.loadData,
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Umumiy qarz',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            '${formatter.format(totalDebt)} UZS',
+                            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                                  color: Theme.of(context).colorScheme.primary,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              children: [
+                                Icon(
+                                  Icons.people,
+                                  size: 48,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  '${provider.customers.length}',
+                                  style: Theme.of(context).textTheme.headlineSmall,
+                                ),
+                                const Text('Mijozlar'),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              children: [
+                                Icon(
+                                  Icons.account_balance_wallet,
+                                  size: 48,
+                                  color: Theme.of(context).colorScheme.secondary,
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  '${provider.debts.where((d) => d.status == 'active').length}',
+                                  style: Theme.of(context).textTheme.headlineSmall,
+                                ),
+                                const Text('Aktiv qarzlar'),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    'So\'nggi qarzlar',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  ...provider.debts.take(5).map((debt) {
+                    final customer = provider.customers.firstWhere(
+                      (c) => c.id == debt.customerId,
+                      orElse: () => provider.customers.first,
+                    );
+                    return Card(
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          child: Text(customer.name[0].toUpperCase()),
+                        ),
+                        title: Text(customer.name),
+                        subtitle: Text(debt.description ?? 'Qarz'),
+                        trailing: Text(
+                          '${formatter.format(debt.amount)} ${debt.currency}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ],
+              ),
+            ),
     );
   }
 }

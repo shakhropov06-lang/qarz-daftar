@@ -1,138 +1,150 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 
-// OFFLINE REJIM - Lokal database
 class DatabaseService {
-  static final DatabaseService instance = DatabaseService._init();
-  static Database? _database;
+  static final DatabaseService _instance = DatabaseService._internal();
+  factory DatabaseService() => _instance;
+  DatabaseService._internal();
 
-  DatabaseService._init();
+  static Database? _database;
 
   Future<Database> get database async {
     if (_database != null) return _database!;
-    _database = await initDatabase();
+    _database = await _initDatabase();
     return _database!;
   }
 
-  Future<Database> initDatabase() async {
+  Future<Database> _initDatabase() async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, 'qarz_daftar.db');
 
     return await openDatabase(
       path,
       version: 1,
-      onCreate: _createDB,
+      onCreate: _onCreate,
     );
   }
 
-  Future<void> _createDB(Database db, int version) async {
+  Future<void> _onCreate(Database db, int version) async {
     // Customers table
     await db.execute('''
       CREATE TABLE customers (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
-        nickname TEXT,
-        phone TEXT NOT NULL,
+        phone TEXT,
         address TEXT,
-        balance REAL DEFAULT 0,
-        synced INTEGER DEFAULT 0
+        created_at TEXT NOT NULL
       )
     ''');
 
-    // Debts table (offline queue)
+    // Debts table
     await db.execute('''
       CREATE TABLE debts (
         id TEXT PRIMARY KEY,
         customer_id TEXT NOT NULL,
         amount REAL NOT NULL,
+        currency TEXT NOT NULL,
         description TEXT,
-        voice_text TEXT,
-        status TEXT DEFAULT 'PENDING',
+        due_date TEXT,
+        status TEXT NOT NULL,
         created_at TEXT NOT NULL,
-        synced INTEGER DEFAULT 0
+        FOREIGN KEY (customer_id) REFERENCES customers (id)
       )
     ''');
 
-    // Payments table (offline queue)
+    // Payments table
     await db.execute('''
       CREATE TABLE payments (
         id TEXT PRIMARY KEY,
-        customer_id TEXT NOT NULL,
+        debt_id TEXT NOT NULL,
         amount REAL NOT NULL,
-        type TEXT DEFAULT 'CASH',
-        created_at TEXT NOT NULL,
-        synced INTEGER DEFAULT 0
+        currency TEXT NOT NULL,
+        payment_date TEXT NOT NULL,
+        notes TEXT,
+        FOREIGN KEY (debt_id) REFERENCES debts (id)
       )
     ''');
   }
 
-  // Customer CRUD
+  // Customer operations
   Future<int> insertCustomer(Map<String, dynamic> customer) async {
     final db = await database;
     return await db.insert('customers', customer);
   }
 
-  Future<List<Map<String, dynamic>>> getAllCustomers() async {
+  Future<List<Map<String, dynamic>>> getCustomers() async {
     final db = await database;
-    return await db.query('customers', orderBy: 'name ASC');
+    return await db.query('customers', orderBy: 'created_at DESC');
   }
 
-  Future<List<Map<String, dynamic>>> searchCustomers(String query) async {
+  Future<int> updateCustomer(String id, Map<String, dynamic> customer) async {
     final db = await database;
-    return await db.query(
+    return await db.update(
       'customers',
-      where: 'name LIKE ? OR nickname LIKE ? OR phone LIKE ?',
-      whereArgs: ['%$query%', '%$query%', '%$query%'],
+      customer,
+      where: 'id = ?',
+      whereArgs: [id],
     );
   }
 
-  // Debt CRUD (offline queue)
+  Future<int> deleteCustomer(String id) async {
+    final db = await database;
+    return await db.delete('customers', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // Debt operations
   Future<int> insertDebt(Map<String, dynamic> debt) async {
     final db = await database;
     return await db.insert('debts', debt);
   }
 
-  Future<List<Map<String, dynamic>>> getUnsyncedDebts() async {
+  Future<List<Map<String, dynamic>>> getDebts() async {
     final db = await database;
-    return await db.query('debts', where: 'synced = ?', whereArgs: [0]);
+    return await db.query('debts', orderBy: 'created_at DESC');
   }
 
-  Future<int> markDebtSynced(String id) async {
+  Future<List<Map<String, dynamic>>> getDebtsByCustomer(String customerId) async {
     final db = await database;
-    return await db.update(
+    return await db.query(
       'debts',
-      {'synced': 1},
-      where: 'id = ?',
-      whereArgs: [id],
+      where: 'customer_id = ?',
+      whereArgs: [customerId],
+      orderBy: 'created_at DESC',
     );
   }
 
-  // Payment CRUD (offline queue)
+  Future<int> updateDebt(String id, Map<String, dynamic> debt) async {
+    final db = await database;
+    return await db.update('debts', debt, where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<int> deleteDebt(String id) async {
+    final db = await database;
+    return await db.delete('debts', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // Payment operations
   Future<int> insertPayment(Map<String, dynamic> payment) async {
     final db = await database;
     return await db.insert('payments', payment);
   }
 
-  Future<List<Map<String, dynamic>>> getUnsyncedPayments() async {
+  Future<List<Map<String, dynamic>>> getPaymentsByDebt(String debtId) async {
     final db = await database;
-    return await db.query('payments', where: 'synced = ?', whereArgs: [0]);
-  }
-
-  Future<int> markPaymentSynced(String id) async {
-    final db = await database;
-    return await db.update(
+    return await db.query(
       'payments',
-      {'synced': 1},
-      where: 'id = ?',
-      whereArgs: [id],
+      where: 'debt_id = ?',
+      whereArgs: [debtId],
+      orderBy: 'payment_date DESC',
     );
   }
 
-  // Clear all data
-  Future<void> clearAllData() async {
+  Future<double> getTotalPaidForDebt(String debtId) async {
     final db = await database;
-    await db.delete('customers');
-    await db.delete('debts');
-    await db.delete('payments');
+    final result = await db.rawQuery(
+      'SELECT SUM(amount) as total FROM payments WHERE debt_id = ?',
+      [debtId],
+    );
+    return (result.first['total'] as num?)?.toDouble() ?? 0.0;
   }
 }
