@@ -9,3 +9,9 @@ coverage/
 .idea/
 *.apk
 *.aab
+
+# APK work files
+apk-work/
+*.apk
+*.zip
+*.jar
